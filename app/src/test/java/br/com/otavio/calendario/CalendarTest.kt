@@ -29,6 +29,36 @@ class CalendarTest {
         assertEquals(2, history[today])
     }
 
+    @Test fun monthlySummaryExcludesAdjacentMonthsAndFutureRecords() {
+        val month = YearMonth.from(today)
+        val history = mapOf(
+            month.atDay(1) to 4,
+            yesterday to 3,
+            today to 2,
+            today.plusDays(1) to 7,
+            month.minusMonths(1).atEndOfMonth() to 12
+        )
+        assertEquals(7, history.monthTotal(month, yesterday))
+        assertEquals(9, history.monthTotal(month, today))
+        assertEquals(0, history.monthTotal(month.plusMonths(1), today))
+        assertEquals(12, history.monthTotal(month.minusMonths(1), today))
+    }
+
+    @Test fun olderEntriesCountTowardsAveragesButNotRecentBars() {
+        val history = mapOf(
+            LocalDate.of(2000, 1, 1) to 4,
+            LocalDate.of(2023, 9, 1) to 1,
+            LocalDate.of(2023, 12, 31) to 3,
+            today to 2
+        )
+        val stats = Statistics(history, today)
+        assertEquals(10, stats.total)
+        assertEquals(25L, stats.periods(Period.Year))
+        assertEquals(listOf(1, 0, 0, 3, 0, 2), stats.trend(Period.Month).map { it.count })
+        assertEquals(listOf(0, 0, 0, 0, 4, 2), stats.trend(Period.Year).map { it.count })
+        assertEquals(2, stats.trend(Period.Week).sumOf { it.count })
+    }
+
     @Test fun statisticsIncludeEmptyPeriodsAndSkipFutureDates() {
         val first = LocalDate.of(2023, 12, 31)
         val stats = Statistics(mapOf(first to 2, today to 3, today.plusDays(1) to 1), today)

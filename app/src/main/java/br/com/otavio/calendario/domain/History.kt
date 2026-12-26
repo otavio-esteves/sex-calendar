@@ -8,6 +8,12 @@ typealias History = Map<LocalDate, Int>
 val earliestDate: LocalDate = LocalDate.of(100, 1, 1)
 const val MAX_COUNT = 99
 
+fun History.monthTotal(month: YearMonth, today: LocalDate): Int {
+    if (month > YearMonth.from(today)) return 0
+    val last = if (month == YearMonth.from(today)) today.dayOfMonth else month.lengthOfMonth()
+    return (1..last).sumOf { day -> getOrDefault(month.atDay(day), 0) }
+}
+
 fun YearMonth.grid(): List<LocalDate> {
     val first = atDay(1)
     val offset = first.dayOfWeek.value % 7
