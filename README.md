@@ -4,14 +4,15 @@ Aplicativo Android em Kotlin e Jetpack Compose para registrar encontros por dia.
 
 ## Uso
 
-- Toque em um dia para registrar, editar, mover ou excluir. Ao mover para um dia ocupado, os valores são somados até o limite de 99. A exclusão e o registro rápido podem ser desfeitos por 12 segundos.
+- Toque em um dia para registrar, editar, mover ou excluir. Ao mover para um dia ocupado, os valores são somados até o limite de 99. As alterações podem ser desfeitas por 12 segundos. O Android pode ampliar esse prazo conforme as configurações de acessibilidade.
+- Deslize a grade para mudar o mês ou use as setas. Toque em **Hoje** para voltar ao mês atual.
 - O botão de registro rápido pede confirmação ao repetir um registro no mesmo dia.
-- A aba Estatísticas mostra médias por semana, mês e ano, a evolução dos últimos seis períodos e a distribuição por dia da semana. A semana começa no domingo. As médias incluem períodos parciais e vazios. A comparação considera os dois últimos períodos completos.
+- A aba Estatísticas mostra médias por semana, mês e ano, a evolução dos últimos seis períodos e a distribuição por dia da semana. Toque em uma barra para consultar o período e a quantidade. A semana começa no domingo. As médias incluem períodos parciais e vazios. A comparação considera os dois últimos períodos completos.
 - Em **Menu → Temas**, escolha a paleta, o modo claro ou escuro e a linguagem. O modo discreto usa “Calendário”, “registros” e nomes de arquivo neutros.
 
 ## Histórico e migração
 
-O histórico fica no armazenamento privado do aplicativo. O app funciona offline e bloqueia capturas de tela. A senha é opcional. Quando configurada, protege o histórico e os novos backups. O app se bloqueia ao ir para o segundo plano, com exceção da seleção de arquivos. Também é possível bloquear pelo cadeado no cabeçalho.
+A [política de privacidade](PRIVACIDADE.md) também está disponível em **Menu → Privacidade**. O histórico fica no armazenamento privado do aplicativo. O app funciona offline e bloqueia capturas de tela. A senha é opcional. Quando configurada, protege o histórico e os novos backups. O app se bloqueia ao ir para o segundo plano, com exceção da seleção de arquivos. Também é possível bloquear pelo cadeado no cabeçalho.
 
 Para migrar do navegador, use **Fazer backup** no HTML e selecione o JSON em **Menu → Importar backup** no Android. Confira a prévia antes de substituir o histórico. O app oferece a opção de salvar uma cópia do histórico atual. A senha local tem prioridade. Se o dispositivo estiver sem senha, você pode manter a senha do arquivo.
 
@@ -28,6 +29,14 @@ Use JDK 17 ou 21, Android SDK 36 e um dispositivo ou emulador com Android 9 (API
 ```
 
 O APK de depuração fica em `app/build/outputs/apk/debug/app-debug.apk`. Para instalar no dispositivo conectado, execute `./gradlew installDebug`.
+
+Para gerar os artefatos de produção com redução de código e recursos, execute:
+
+```sh
+./gradlew assembleRelease bundleRelease lintRelease
+```
+
+O APK e o Android App Bundle ficam em `app/build/outputs/apk/release` e `app/build/outputs/bundle/release`. Assine o pacote com a chave de upload antes de enviá-lo ao Google Play. Guarde o mapeamento do R8 em `app/build/outputs/mapping/release/mapping.txt` para interpretar relatórios de falha.
 
 ## Arquitetura
 
