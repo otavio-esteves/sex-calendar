@@ -89,24 +89,32 @@ private fun MainView(model: CalendarModel) {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 val available = maxHeight
                 Column(page) {
-                    AnimatedContent(
-                        targetState = model.statistics,
-                        modifier = Modifier.weight(1f),
-                        transitionSpec = {
-                            val direction = if (targetState) 1 else -1
-                            (fadeIn(tween(180)) + slideInHorizontally(tween(240)) { direction * it / 12 })
-                                .togetherWith(fadeOut(tween(110)))
-                                .using(SizeTransform(clip = true, sizeAnimationSpec = { _, _ -> snap() }))
-                        },
-                        label = "Telas"
-                    ) { statistics ->
-                        val scroll = rememberScrollState()
-                        if (!statistics) {
-                            LaunchedEffect(model.month) { scroll.scrollTo(0) }
+                    val statistics = model.statistics
+                    val motion = remember { Animatable(0f) }
+                    var lastScreen by remember { mutableStateOf(statistics) }
+                    LaunchedEffect(statistics) {
+                        if (statistics != lastScreen) {
+                            lastScreen = statistics
+                            motion.snapTo(if (statistics) 1f else -1f)
+                            motion.animateTo(0f, tween(200, easing = LinearOutSlowInEasing))
                         }
-                        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
-                            if (statistics) StatisticsPage(model)
-                            else MonthPage(model, compact, wide, available)
+                    }
+                    val history = model.history
+                    val today = model.today
+                    val stats = remember(history, today) { lazy { Statistics(history, today) } }
+                    // Mantém apenas uma página em composição e movimenta sua camada de desenho.
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                        key(statistics) {
+                            val scroll = rememberScrollState()
+                            if (!statistics) {
+                                LaunchedEffect(model.month) { scroll.scrollTo(0) }
+                            }
+                            Column(Modifier.fillMaxSize().graphicsLayer {
+                                translationX = 18.dp.toPx() * motion.value
+                            }.verticalScroll(scroll)) {
+                                if (statistics) StatisticsPage(model, stats)
+                                else MonthPage(model, compact, wide, available)
+                            }
                         }
                     }
                     Box(Modifier.widthIn(max = 420.dp).fillMaxWidth().align(Alignment.CenterHorizontally)) {
@@ -143,7 +151,7 @@ private fun MonthPage(model: CalendarModel, compact: Boolean, wide: Boolean, hei
         }
     }
 
-    val rows = remember(month) { month.grid().size / 7 }
+    val rows = remember(month) { month.weekCount() }
     val minimum = if (compact) 46.dp else 52.dp
     val maxRow = if (wide) 108.dp else 88.dp
     val header = if (compact) 56.dp else 66.dp

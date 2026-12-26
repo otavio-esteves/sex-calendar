@@ -14,11 +14,12 @@ fun History.monthTotal(month: YearMonth, today: LocalDate): Int {
     return (1..last).sumOf { day -> getOrDefault(month.atDay(day), 0) }
 }
 
+fun YearMonth.weekCount(): Int = (atDay(1).dayOfWeek.value % 7 + lengthOfMonth() + 6) / 7
+
 fun YearMonth.grid(): List<LocalDate> {
     val first = atDay(1)
     val offset = first.dayOfWeek.value % 7
-    val rows = (offset + lengthOfMonth() + 6) / 7
-    return List(rows * 7) { first.plusDays((it - offset).toLong()) }
+    return List(weekCount() * 7) { first.plusDays((it - offset).toLong()) }
 }
 
 fun History.edit(source: LocalDate, target: LocalDate, count: Int, today: LocalDate): History {

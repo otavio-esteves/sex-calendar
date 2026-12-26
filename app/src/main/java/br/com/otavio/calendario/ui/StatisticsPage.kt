@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -29,14 +29,12 @@ private val units = listOf("Semana", "Mês", "Ano")
 private val periods = listOf("Semanas", "Meses", "Anos")
 
 @Composable
-fun StatisticsPage(model: CalendarModel) {
+fun StatisticsPage(model: CalendarModel, cached: Lazy<Statistics>) {
     val scheme = MaterialTheme.colorScheme
-    val history = model.history
-    val today = model.today
-    val computed by produceState<Statistics?>(null, history, today) {
-        value = withContext(Dispatchers.Default) { Statistics(history, today) }
+    val computed by produceState<Statistics?>(null, cached) {
+        value = withContext(Dispatchers.Default) { cached.value }
     }
-    val stats = computed ?: return
+    val stats = if (cached.isInitialized()) cached.value else computed ?: return
     val words = model.words
     val first = stats.first
     val muted = scheme.onSurfaceVariant
@@ -194,25 +192,22 @@ private fun Trend(stats: Statistics, unit: Period, words: Words) {
                             true
                         }
                     }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                    Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
                         Canvas(Modifier.fillMaxSize()) {
-                            val top = 24.dp.toPx()
-                            val height = (size.height - top) * fraction * growth.value
-                            val width = (size.width * .61f).coerceAtMost(42.dp.toPx())
-                            val left = (size.width - width) / 2
+                            val height = (size.height - 24.dp.toPx()) * fraction * growth.value
                             if (height > 0f) {
+                                val width = (size.width * .61f).coerceAtMost(42.dp.toPx())
+                                val left = (size.width - width) / 2
                                 val radius = minOf(7.dp.toPx(), height / 2)
-                                clipRect {
-                                    drawRoundRect(accent, Offset(left, size.height - height),
-                                        Size(width, height + radius), CornerRadius(radius))
-                                }
+                                drawRoundRect(accent, Offset(left, size.height - height),
+                                    Size(width, height + radius), CornerRadius(radius))
                             }
                         }
                         Label(bar.count.toString(), size = 13, weight = 600,
                             color = if (active) scheme.primary else scheme.onSurface,
-                            modifier = Modifier.align(Alignment.BottomCenter).offset {
+                            modifier = Modifier.align(Alignment.BottomCenter).graphicsLayer {
                                 val amount = (chartHeight - 24.dp).toPx() * fraction * growth.value
-                                androidx.compose.ui.unit.IntOffset(0, -(amount + 3.dp.toPx()).toInt())
+                                translationY = -amount - 3.dp.toPx()
                             })
                     }
                     Box(Modifier.height(axisHeight), contentAlignment = Alignment.Center) {
