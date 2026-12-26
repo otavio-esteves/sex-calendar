@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.*
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import br.com.otavio.calendario.R
 import br.com.otavio.calendario.domain.*
@@ -18,9 +19,11 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 val pt = Locale.forLanguageTag("pt-BR")
+private val longDateFormat = DateTimeFormatter.ofPattern("d 'de' MMMM 'de' uuuu", pt)
+private val shortDateFormat = DateTimeFormatter.ofPattern("dd/MM/uuuu", pt)
 val weekdays = listOf("Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb")
-fun LocalDate.longDate(): String = format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' uuuu", pt))
-fun LocalDate.shortDate(): String = format(DateTimeFormatter.ofPattern("dd/MM/uuuu", pt))
+fun LocalDate.longDate(): String = format(longDateFormat)
+fun LocalDate.shortDate(): String = format(shortDateFormat)
 
 class Words(settings: Preferences) {
     val title = if (settings.discreet) "Calendário" else "Calendário Sexual"
@@ -75,19 +78,19 @@ private val font = FontFamily(*listOf(400, 500, 600, 700).map { weight ->
 
 @Composable
 fun Label(text: String, modifier: Modifier = Modifier, size: Int = 15, weight: Int = 400,
-          color: Color = LocalContentColor.current, spacing: Float = 0f) {
+          color: Color = LocalContentColor.current, spacing: Float = 0f, align: TextAlign? = null) {
     Text(text, modifier, color, fontFamily = font, fontWeight = FontWeight(weight),
-        fontSize = size.sp, lineHeight = (size * 1.3f).sp, letterSpacing = spacing.em)
+        fontSize = size.sp, lineHeight = (size * 1.3f).sp, letterSpacing = spacing.em, textAlign = align)
 }
 
 @Composable
 fun Action(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-           enabled: Boolean = true, heart: Boolean = false) {
+           enabled: Boolean = true, heart: Boolean = false, pulse: Int = 0) {
     val scheme = MaterialTheme.colorScheme
-    Button(onClick, modifier.fillMaxWidth().heightIn(min = if (heart) 52.dp else 46.dp),
+    Button(onClick, modifier.fillMaxWidth().heightIn(min = if (heart) 54.dp else 48.dp),
         enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
         if (heart) {
-            Heart(18, scheme.onPrimary)
+            PulseHeart(19, scheme.onPrimary, pulse)
             Spacer(Modifier.width(10.dp))
         }
         Label(text, size = if (heart) 16 else 15, weight = 600)
@@ -101,7 +104,7 @@ fun Symbol(icon: ImageVector, name: String, onClick: () -> Unit, enabled: Boolea
     }
 }
 
-private val heartPath = Path().apply {
+internal val heartPath = Path().apply {
     moveTo(50f, 97f)
     listOf(10 to 57, 3 to 45, 0 to 32, 2 to 20, 9 to 10, 19 to 4, 30 to 3, 41 to 7,
         50 to 16, 59 to 7, 70 to 3, 81 to 4, 91 to 10, 98 to 20, 100 to 32, 97 to 45, 90 to 57)

@@ -1,7 +1,21 @@
 package br.com.otavio.calendario.ui
 
 import android.app.DatePickerDialog
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.KeyboardOptions
@@ -29,6 +43,7 @@ fun Dialogs(model: CalendarModel, theme: MutableState<Preferences>?, onImport: (
     val title = when (popup) {
         Popup.Menu -> "Menu"
         Popup.Themes -> "Temas"
+        Popup.Privacy -> "Privacidade"
         Popup.Password -> if (model.protected) "Alterar senha" else "Criar senha"
         Popup.Export -> "Fazer backup"
         is Popup.Entry -> (if (popup.date in model.history) "Editar " else "Registrar ") + words.singular
@@ -43,7 +58,21 @@ fun Dialogs(model: CalendarModel, theme: MutableState<Preferences>?, onImport: (
             contentAlignment = if (menu) Alignment.CenterStart else Alignment.Center) {
             val modifier = if (menu) Modifier.widthIn(max = 350.dp).fillMaxWidth(.9f).fillMaxHeight()
                 else Modifier.padding(horizontal = 16.dp).widthIn(max = 400.dp).fillMaxWidth()
-            Surface(modifier.clickable(interactionSource = null, indication = null) {},
+            val motion = remember { Animatable(0f) }
+            LaunchedEffect(menu) {
+                motion.snapTo(0f)
+                motion.animateTo(1f, tween(220, easing = LinearOutSlowInEasing))
+            }
+            Surface(modifier.graphicsLayer {
+                val progress = motion.value
+                if (menu) translationX = (progress - 1f) * size.width
+                else {
+                    alpha = progress
+                    translationY = (1f - progress) * 12.dp.toPx()
+                    scaleX = .97f + .03f * progress
+                    scaleY = scaleX
+                }
+            }.clickable(interactionSource = null, indication = null) {},
                 shape = if (menu) RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
                     else RoundedCornerShape(22.dp)) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
@@ -56,6 +85,7 @@ fun Dialogs(model: CalendarModel, theme: MutableState<Preferences>?, onImport: (
                         when (popup) {
                             Popup.Menu -> Menu(model, onImport)
                             Popup.Themes -> Themes(model, requireNotNull(theme))
+                            Popup.Privacy -> Privacy()
                             Popup.Password -> PasswordSettings(model)
                             Popup.Export -> {
                                 Hint(if (model.protected)
@@ -66,9 +96,16 @@ fun Dialogs(model: CalendarModel, theme: MutableState<Preferences>?, onImport: (
                             is Popup.Entry -> Entry(model, popup.date)
                             is Popup.Repeat -> {
                                 val another = if (words.vulgar) "mais uma" else "mais um"
-                                Hint("Você já registrou ${words.count(model.history.getValue(popup.date))} hoje. Quer adicionar $another?")
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.blush).padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Heart(20)
+                                    Label("Você já registrou ${words.count(model.history.getValue(popup.date))} hoje. Quer adicionar $another?",
+                                        Modifier.weight(1f), size = 15, weight = 500)
+                                }
                                 Action("Confirmar", { model.quickAdd(popup.date) }, enabled = !model.busy)
-                                TextButton(close) { Label("Cancelar") }
+                                TextButton(close, Modifier.fillMaxWidth()) { Label("Cancelar", weight = 500) }
                             }
                             is Popup.Verify -> {
                                 var password by remember { mutableStateOf("") }
@@ -80,7 +117,8 @@ fun Dialogs(model: CalendarModel, theme: MutableState<Preferences>?, onImport: (
                             is Popup.Preview -> Preview(model, popup.imported, onExport)
                         }
                     }
-                    if (model.error.isNotEmpty()) Label(model.error, size = 14, color = MaterialTheme.colorScheme.error)
+                    if (model.error.isNotEmpty()) StatusMessage(model.error)
+                    if (model.fileSaved) StatusMessage("Arquivo salvo.", error = false)
                     if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
             }
@@ -94,16 +132,26 @@ private fun Menu(model: CalendarModel, onImport: () -> Unit) {
         "Fazer backup" to { model.show(Popup.Export) },
         "Importar backup" to onImport,
         "Temas" to { model.show(Popup.Themes) },
-        (if (model.protected) "Alterar senha" else "Criar senha") to { model.show(Popup.Password) }
+        (if (model.protected) "Alterar senha" else "Criar senha") to { model.show(Popup.Password) },
+        "Privacidade" to { model.show(Popup.Privacy) }
     )
     val actions = if (model.protected) items + ("Bloquear agora" to model::lock) else items
-    actions.forEach { (label, action) ->
-        Row(Modifier.fillMaxWidth().clickable(enabled = !model.busy, onClick = action).padding(vertical = 12.dp),
+    val icons = listOf(
+        Icons.AutoMirrored.Filled.Send, Icons.Default.Refresh, Icons.Default.Settings,
+        Icons.Default.Lock, Icons.Default.Info, Icons.Default.Lock
+    )
+    actions.forEachIndexed { index, (label, action) ->
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = !model.busy, onClick = action).padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
+            val scheme = MaterialTheme.colorScheme
+            Box(Modifier.size(38.dp).background(scheme.blush, RoundedCornerShape(12.dp)), Alignment.Center) {
+                Icon(icons[index], null, Modifier.size(19.dp), scheme.primary)
+            }
+            Spacer(Modifier.width(12.dp))
             Label(label, size = 16, weight = 500, modifier = Modifier.weight(1f))
             Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     }
 }
 
@@ -128,16 +176,29 @@ private fun Entry(model: CalendarModel, source: LocalDate) {
     val other = if (source == target) 0 else model.history[target] ?: 0
     val total = count + other
     val scheme = MaterialTheme.colorScheme
-    Hint(source.longDate())
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Label(source.longDate(), Modifier.weight(1f), size = 15, color = scheme.onSurfaceVariant)
+        if (source == model.today) {
+            Label("Hoje", Modifier.background(scheme.blush, CircleShape).padding(horizontal = 12.dp, vertical = 5.dp),
+                size = 13, weight = 600, color = scheme.primary)
+        }
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Label(words.plural.replaceFirstChar { it.titlecase(pt) } + " no dia", size = 15, modifier = Modifier.weight(1f))
         IconButton({ value = (count - 1).toString() }, enabled = count > 1,
+            colors = IconButtonDefaults.iconButtonColors(containerColor = scheme.background, contentColor = scheme.primary),
             modifier = Modifier.semantics { contentDescription = "Diminuir" }) { Label("−", size = 23) }
         OutlinedTextField(value, { if (it.length <= 2 && it.all { char -> char in '0'..'9' }) value = it },
             Modifier.width(63.dp).semantics { contentDescription = "Quantidade" },
             singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            shape = RoundedCornerShape(10.dp))
-        Symbol(Icons.Default.Add, "Aumentar", { value = (count + 1).toString() }, count < MAX_COUNT)
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontSize = 18.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            ), shape = RoundedCornerShape(12.dp))
+        IconButton({ value = (count + 1).toString() }, enabled = count < MAX_COUNT,
+            colors = IconButtonDefaults.iconButtonColors(containerColor = scheme.background, contentColor = scheme.primary)) {
+            Icon(Icons.Default.Add, "Aumentar")
+        }
     }
     val changeText = when {
         changing -> "Cancelar mudança de data"
@@ -148,24 +209,27 @@ private fun Entry(model: CalendarModel, source: LocalDate) {
         changing = !changing
         target = source
     }
-    if (changing) {
-        val context = LocalContext.current
-        Secondary("Nova data · ${target.shortDate()}") {
-            val picker = DatePickerDialog(context, { _, year, month, day ->
-                target = LocalDate.of(year, month + 1, day)
-            }, target.year, target.monthValue - 1, target.dayOfMonth)
-            val zone = ZoneId.systemDefault()
-            picker.datePicker.minDate = earliestDate.atStartOfDay(zone).toInstant().toEpochMilli()
-            picker.datePicker.maxDate = model.today.atStartOfDay(zone).toInstant().toEpochMilli()
-            picker.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            picker.show()
+    AnimatedVisibility(changing) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val context = LocalContext.current
+            Secondary("Nova data · ${target.shortDate()}") {
+                val picker = DatePickerDialog(context, { _, year, month, day ->
+                    target = LocalDate.of(year, month + 1, day)
+                }, target.year, target.monthValue - 1, target.dayOfMonth)
+                val zone = ZoneId.systemDefault()
+                picker.datePicker.minDate = earliestDate.atStartOfDay(zone).toInstant().toEpochMilli()
+                picker.datePicker.maxDate = model.today.atStartOfDay(zone).toInstant().toEpochMilli()
+                picker.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                picker.show()
+            }
+            val message = when {
+                target == source -> "Escolha um dia diferente ou cancele a mudança de data."
+                total > MAX_COUNT -> "O total ultrapassa o limite de 99 por dia."
+                other > 0 -> "${target.longDate()} · $other + $count = ${words.count(total)}"
+                else -> "Destino em ${target.longDate()}."
+            }
+            if (total > MAX_COUNT) StatusMessage(message) else Hint(message)
         }
-        Hint(when {
-            target == source -> "Escolha um dia diferente ou cancele a mudança de data."
-            total > MAX_COUNT -> "O total ultrapassa o limite de 99 por dia."
-            other > 0 -> "${target.longDate()} · $other + $count = ${words.count(total)}"
-            else -> "Destino em ${target.longDate()}."
-        })
     }
     val saveLabel = when {
         !changing -> "Salvar"
@@ -173,7 +237,7 @@ private fun Entry(model: CalendarModel, source: LocalDate) {
         other > 0 -> "Somar e salvar"
         else -> "Salvar"
     }
-    val valid = count > 0 && total <= MAX_COUNT && (!changing || target != source)
+    val valid = count > 0 && total <= MAX_COUNT && target <= model.today && (!changing || target != source)
     Action(saveLabel, { model.edit(source, target, count) }, enabled = valid && !model.busy)
     if (existing != null && !changing) {
         TextButton({ model.delete(source) }, Modifier.fillMaxWidth(), enabled = !model.busy) {
@@ -184,8 +248,9 @@ private fun Entry(model: CalendarModel, source: LocalDate) {
 
 @Composable
 private fun Check(text: String, checked: Boolean, toggle: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { toggle(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked, toggle)
+    Row(Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = toggle),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, null, Modifier.size(48.dp))
         Label(text, size = 14)
     }
 }
@@ -195,13 +260,16 @@ private fun Themes(model: CalendarModel, theme: MutableState<Preferences>) {
     var value by theme
     val scheme = MaterialTheme.colorScheme
     Label("Paleta de cores", size = 15, weight = 600)
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Palette.entries.forEach { item ->
             val selected = value.palette == item
             Column(Modifier.weight(1f).border(1.dp, if (selected) scheme.primary else scheme.outline, RoundedCornerShape(12.dp))
-                .clickable { value = value.copy(palette = item) }.padding(vertical = 10.dp),
+                .selectable(selected, role = Role.RadioButton) { value = value.copy(palette = item) }
+                .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(24.dp).background(item.color(false), CircleShape))
+                Box(Modifier.size(24.dp).background(item.color(false), CircleShape), Alignment.Center) {
+                    if (selected) Icon(Icons.Default.Check, null, Modifier.size(16.dp), Color.White)
+                }
                 Label(item.label, size = 13, weight = if (selected) 600 else 400)
             }
         }
@@ -210,7 +278,11 @@ private fun Themes(model: CalendarModel, theme: MutableState<Preferences>) {
     Options("Claro", "Escuro", value.dark) { value = value.copy(dark = it) }
     Label("Linguagem", size = 15, weight = 600)
     Options("Polida", "Vulgar", value.vulgar) { value = value.copy(vulgar = it) }
-    Hint(Words(value).action)
+    Row(Modifier.fillMaxWidth().background(scheme.blush, RoundedCornerShape(12.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Heart(16)
+        Label(Words(value).action, size = 14, color = scheme.primary, weight = 600)
+    }
     Check("Modo discreto", value.discreet) { value = value.copy(discreet = it) }
     Hint("Usa um título, textos e nomes de arquivo neutros. A proteção por senha é uma configuração separada.")
     Action("Salvar", { model.savePreferences(value) }, enabled = !model.busy)
@@ -218,13 +290,13 @@ private fun Themes(model: CalendarModel, theme: MutableState<Preferences>) {
 
 @Composable
 private fun Options(first: String, second: String, selected: Boolean, choose: (Boolean) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf(first, second).forEachIndexed { index, label ->
             val active = selected == (index == 1)
             val scheme = MaterialTheme.colorScheme
             Box(Modifier.weight(1f).background(if (active) scheme.blush else scheme.surface, CircleShape)
                 .border(1.dp, if (active) scheme.primary else scheme.outline, CircleShape)
-                .clickable { choose(index == 1) }.height(44.dp), Alignment.Center) {
+                .selectable(active, role = Role.RadioButton) { choose(index == 1) }.heightIn(min = 48.dp), Alignment.Center) {
                 Label(label, size = 14, weight = if (active) 600 else 400)
             }
         }
@@ -258,6 +330,19 @@ private fun Preview(model: CalendarModel, imported: Session, onExport: () -> Uni
         else -> "O histórico importado ficará sem senha neste dispositivo."
     })
     if (model.session != null) Secondary("Salvar backup atual", !model.busy, onExport)
+    if (model.session == null) StatusMessage("O histórico deste dispositivo será substituído pelo arquivo.")
     Action("Substituir histórico", { model.restore(imported, keep) }, enabled = !model.busy)
     TextButton({ model.show(null) }) { Label("Cancelar") }
+}
+
+@Composable
+private fun Privacy() {
+    Label("Calendário Sexual · Android", size = 16, weight = 600)
+    Hint("O app usa as datas e quantidades que você registra para montar o calendário e calcular estatísticas no aparelho. Os registros e as preferências ficam no armazenamento privado do app.")
+    Label("Dados e compartilhamento", weight = 600)
+    Hint("O app funciona offline, sem conta, anúncios ou rastreamento. O desenvolvedor não recebe os seus registros. Você escolhe onde salvar cada backup e quem terá acesso a ele.")
+    Label("Proteção", weight = 600)
+    Hint("Com senha, o histórico e os novos backups são criptografados. Arquivos sem senha podem ser lidos por quem tiver acesso a eles.")
+    Label("Exclusão", weight = 600)
+    Hint("Exclua um dia no calendário ou apague os dados do app nas configurações do Android para remover todo o histórico. Para excluir os backups, apague os arquivos nos locais em que foram salvos.")
 }

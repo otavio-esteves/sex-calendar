@@ -1,6 +1,8 @@
 package br.com.otavio.calendario.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,7 +20,7 @@ fun PasswordField(label: String, password: String, change: (String) -> Unit) {
 @Composable
 fun Unlock(model: CalendarModel, onImport: () -> Unit, onExport: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
-    Column(Modifier.widthIn(max = 400.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 48.dp),
+    Column(Modifier.widthIn(max = 400.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 48.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Label(model.words.title, size = 32, weight = 600, spacing = -.04f)
         if (model.recovering) {
@@ -32,7 +34,8 @@ fun Unlock(model: CalendarModel, onImport: () -> Unit, onExport: () -> Unit) {
             Action("Desbloquear", { model.unlock(password) }, enabled = password.isNotEmpty())
             TextButton(model::recover) { Label("Restaurar um backup", size = 14, color = scheme.primary) }
         }
-        if (model.error.isNotBlank() && model.popup == null) Label(model.error, size = 14, color = scheme.error)
+        if (model.error.isNotBlank() && model.popup == null) StatusMessage(model.error)
+        if (model.fileSaved) StatusMessage("Arquivo salvo.", error = false)
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 }
@@ -55,7 +58,7 @@ fun PasswordSettings(model: CalendarModel) {
     } else {
         PasswordField("Nova senha · Mínimo de 4 caracteres", next) { next = it }
         PasswordField("Confirmar senha", confirm) { confirm = it }
-        if (confirm.isNotEmpty() && next != confirm) Label("As senhas não coincidem.", size = 14, color = scheme.error)
+        if (confirm.isNotEmpty() && next != confirm) StatusMessage("As senhas não coincidem.")
         Action("Salvar", { model.changePassword(current, next) },
             enabled = valid && next.length >= 4 && confirm == next && !model.busy)
         if (model.protected) TextButton({ removing = true }, enabled = !model.busy) {

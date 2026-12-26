@@ -1,5 +1,6 @@
 package br.com.otavio.calendario.ui
 
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,7 @@ import kotlinx.coroutines.*
 sealed interface Popup {
     data object Menu : Popup
     data object Themes : Popup
+    data object Privacy : Popup
     data object Password : Popup
     data object Export : Popup
     data class Entry(val date: LocalDate) : Popup
@@ -19,7 +21,16 @@ sealed interface Popup {
     data class Preview(val imported: Session) : Popup
 }
 
-data class Notice(val message: String, val undo: (() -> Unit)? = null)
+enum class Feedback { Saved, Removed, Warning, Error }
+
+class Notice(
+    val message: String,
+    val kind: Feedback = Feedback.Saved,
+    val undo: (() -> Unit)? = null
+) {
+    val started = SystemClock.elapsedRealtime()
+    val duration = if (undo == null) 4_000L else 12_000L
+}
 
 class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
     var preferences by mutableStateOf(repository.preferences())
@@ -29,6 +40,8 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
     var recovering by mutableStateOf(false)
         private set
     var busy by mutableStateOf(false)
+        private set
+    var fileSaved by mutableStateOf(false)
         private set
     var error by mutableStateOf("")
         private set
@@ -41,9 +54,12 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         private set
     var notice by mutableStateOf<Notice?>(null)
         private set
-    private var timer: Job? = null
+    var pulse by mutableIntStateOf(0)
+        private set
+    var markedDay by mutableStateOf<LocalDate?>(null)
+        private set
     private var lockPending = false
-    val words get() = Words(preferences)
+    val words by derivedStateOf { Words(preferences) }
     val history get() = session?.history.orEmpty()
     val protected get() = session?.protection != null
 
@@ -56,6 +72,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
     fun show(next: Popup?) {
         if (busy) return
         error = ""
+        fileSaved = false
         popup = next
     }
 
@@ -65,6 +82,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
             return
         }
         if (!protected) return
+        markedDay = null
         session = null
         notice = null
         statistics = false
@@ -75,6 +93,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
     private fun <T> run(message: String, work: () -> T, done: (T) -> Unit) {
         if (busy) return
         error = ""
+        fileSaved = false
         busy = true
         viewModelScope.launch {
             val result = try {
@@ -82,7 +101,8 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                error = message
+                if (session != null && popup == null) notify(message, Feedback.Error)
+                else error = message
                 null
             }
             busy = false
@@ -114,19 +134,28 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         error = ""
     }
 
-    private fun notify(message: String, undo: (() -> Unit)? = null) {
-        timer?.cancel()
-        notice = Notice(message, undo)
-        timer = viewModelScope.launch {
-            delay(12_000)
-            notice = null
-        }
+    private fun notify(message: String, kind: Feedback = Feedback.Saved, undo: (() -> Unit)? = null) {
+        notice = Notice(message, kind, undo)
+    }
+
+    fun dismiss(current: Notice) {
+        if (notice === current) notice = null
+    }
+
+    fun undo(current: Notice) {
+        if (!busy && notice === current) current.undo?.invoke()
+    }
+
+    private fun mark(date: LocalDate) {
+        markedDay = date
+        pulse++
     }
 
     fun savePreferences(value: Preferences) {
         run("Não foi possível salvar o tema.", { repository.savePreferences(value) }) {
             preferences = value
             show(null)
+            notify("Tema salvo.")
         }
     }
 
@@ -134,6 +163,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         run("Não foi possível salvar o histórico.", { repository.save(updated) }) {
             session = updated
             notice = null
+            markedDay = null
             show(null)
             done()
         }
@@ -143,12 +173,12 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         refresh()
         if (today != date) {
             show(null)
-            notify("O dia mudou. Toque novamente para registrar hoje.")
+            notify("O dia mudou. Toque novamente para registrar hoje.", Feedback.Warning)
             return
         }
         val previous = history[today] ?: 0
         if (previous == MAX_COUNT) {
-            notify("Limite de ${words.count(MAX_COUNT)} por dia.")
+            notify("Limite de ${words.count(MAX_COUNT)} por dia.", Feedback.Warning)
         } else if (previous > 0 && popup !is Popup.Repeat) {
             show(Popup.Repeat(today))
         } else {
@@ -156,6 +186,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
             val updated = history.edit(date, date, previous + 1, today)
             save(before.copy(history = updated)) {
                 month = YearMonth.from(date)
+                mark(date)
                 notify("${words.count(previous + 1)} hoje") {
                     save(before) { notify("Registro desfeito.") }
                 }
@@ -174,7 +205,14 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         }
         save(current.copy(history = updated)) {
             month = YearMonth.from(target)
-            if (target != source) notify("Total em ${target.longDate()} · ${words.count(updated.getValue(target))}")
+            mark(target)
+            val label = if (target == today) "hoje" else "em ${target.shortDate()}"
+            notify("${words.count(updated.getValue(target))} $label") {
+                save(current) {
+                    month = YearMonth.from(source)
+                    notify("Alteração desfeita.")
+                }
+            }
         }
     }
 
@@ -183,7 +221,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         val count = history[date] ?: return
         save(before.copy(history = history - date)) {
             month = YearMonth.from(date)
-            notify("Exclusão de ${words.count(count)} em ${date.shortDate()}.") {
+            notify("Exclusão de ${words.count(count)} · ${date.shortDate()}", Feedback.Removed) {
                 save(before) { notify("Registro restaurado.") }
             }
         }
@@ -233,7 +271,7 @@ class CalendarModel(private val repository: HistoryRepository) : ViewModel() {
         }) {
             if (popup == Popup.Export) show(null)
             if (popup == null && !recovering) notify("Backup salvo.")
-            else error = "Arquivo salvo."
+            else fileSaved = true
         }
     }
 }
